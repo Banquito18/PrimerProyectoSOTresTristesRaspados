@@ -13,7 +13,7 @@ ifeq ($(DEBUG),1)
 CFLAGS += -DDEBUG -g
 endif
 
-.PHONY: all clean clean_fifos
+.PHONY: all clean clean_fifos clean_all
 
 all: $(TARGET_ARENA) $(TARGET_FIGHT)
 
@@ -31,3 +31,5 @@ clean:
 
 clean_fifos:
 	rm -f /tmp/quadffa_in_* /tmp/quadffa_out_*
+
+clean_all: clean clean_fifos
