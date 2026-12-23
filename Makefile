@@ -23,7 +23,7 @@ $(TARGET_ARENA): $(OBJ_ARENA)
 $(TARGET_FIGHT): $(OBJ_FIGHT)
 	$(CC) $(OBJ_FIGHT) -o $@ $(LDFLAGS)
 
-%.o: %.c
+%.o: %.c quadffa.h
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
