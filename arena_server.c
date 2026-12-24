@@ -14,7 +14,13 @@
 
 #include "quadffa.h"
 
+//VARIABLES GLOBALES=============================================================================================
+
+static volatile sig_atomic_t stop_server = 0;
 int round_time = 15;
+
+
+//FUNCIONES========================================================================================================================
 
 //FUNCION PARA VERIFICAR LAS ENTRADAS====================================================================================
 static int input_verification(int argc, char *argv[]){
@@ -23,8 +29,10 @@ static int input_verification(int argc, char *argv[]){
 		fprintf(stderr, "Formato de entrada invalido. FORMATOS VALIDOS:\n./arena_server --timeout <tiempo por ronda en segundos>\n./arena_server\n");
 		return -1;
 	}
-	if(argc == 1){return 15;}
+	if(argc == 1){return 15;} //SI SOLO SE LLAMO ./arena_server SE RETORNA EL TIEMPO POR DEFFECTO ES 15 SEGUNDOS
+
 //EN CASO DE QUE HAYA UN FORMATO DE ENTRADA VALIDO, VERIFICAR QUE LAS ENTRADAS TAMBIEN SEAN VALIDAS======================
+//EL PRIMER PARAMETRO DEBE SER --timeoout
 	if(strcmp(argv[1], "--timeout") != 0){
 		fprintf(stderr, "La primera entrada es estrictamente --timeout\n");
 		return -1;
@@ -34,14 +42,17 @@ static int input_verification(int argc, char *argv[]){
 	errno = 0;
 	long segundos = strtol(argv[2], &endptr, 10);
 
+//SI ERRNO != 0 HUBO UN ERROR CON EL NUMERO
 	if(errno != 0){
 		fprintf(stderr, "Error con '%s': %s\n", argv[2], strerror(errno));
 		return -1;
 	}
+//PARA CUANDO COLOQUEN SIMBOLOS QUE NO SEAN NUMERO O VACIO
 	if(*endptr != '\0' || endptr == argv[2]){
 		fprintf(stderr, "Valor de tiempo invalido\n");
 		return -1;
 	}
+//SOLO TIEMPO POSITIVO (OBVIO) Y TIEMPO MAX DE 3 MINUTOS (VARIABLE)
 	if(segundos <= 0){
 		fprintf(stderr, "TIEMPO NEGATIVO O SIN TIEMPO?\n");
 		return -1;
@@ -50,7 +61,42 @@ static int input_verification(int argc, char *argv[]){
 		fprintf(stderr, "Esto no es ajedrez, maximo 3 minutos por ronda\n");
 		return -1;
 	}
-	return (int)segundos;
+	return (int)segundos;//SI LOS PARAMETROS ESTAN BIEN, RETURNA EL TIEMPO
+}
+
+//FUNCION PARA MANEJAR CTRL+C(SIGINT)=================================================================
+
+static void handle_sigint(int sig){
+	(void)sig;
+	stop_server = 1;
+}
+
+//
+
+static int config_signal(void){
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = handle_sigint;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = 0;
+
+	if(sigaction(SIGINT, &sa, NULL) == -1){
+		perror("sigaction SIGINT");
+		return -1;
+	}
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = SIG_IGN;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_flags = 0;
+
+	if(sigaction(SIGPIPE, &sa, NULL) == -1){
+		perror("sigaction SIGPIPE");
+		return -1;
+	}
+
+	return 0;
 }
 
 int main (int argc, char *argv[]){
@@ -58,5 +104,16 @@ int main (int argc, char *argv[]){
 	if(round_time < 0) {return EXIT_FAILURE;}
 
 	printf("[SERVER] Timeout de ronda: %d s.\n", round_time);
+
+	if(config_signal() == -1){
+		return EXIT_FAILURE;
+	}
+
+	printf("[SERVER] Pulsa CTRL + C para salir...\n");
+	while(!stop_server){
+		pause();
+	}
+
+	printf("\n[SERVER] Saliendo del torneo...\n");
 	return EXIT_SUCCESS;
 }
