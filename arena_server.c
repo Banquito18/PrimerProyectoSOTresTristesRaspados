@@ -99,6 +99,52 @@ static int config_signal(void){
 	return 0;
 }
 
+//FUNCION PARA LIMPIAR/ELIMINAR LAS PIPES=======================================================================================
+
+static void clean_fifos(void){
+	char path[FIFO_PATH_MAX];
+
+	for (int id = MIN_FIGHTER_ID; id <= MAX_FIGHTER_ID; id++){
+		snprintf(path, sizeof(path), FIFO_IN, id);
+		if (unlink(path) == -1 && errno != ENOENT){//SI HUBO PROBLEMA CON LA PIPE DE ENTRADA
+			perror("unlink in");
+		}
+
+		snprintf(path, sizeof(path), FIFO_OUT, id);
+		if(unlink(path) == -1 && errno != ENOENT){//SI HUBO PROBLEMA CON LA PIPE DE SALIDA
+			perror("unlink out");
+		}
+	}
+}
+
+//FUNCION PARA CREAR LAS PIPES===========================================================================================
+
+static int create_fifos(void){
+	char path[FIFO_PATH_MAX];
+
+	clean_fifos();//PARA ASEGURAR QUE NO HAYA PIPES ANTIGUAS.
+
+	for(int id = MIN_FIGHTER_ID; id<= MAX_FIGHTER_ID; id++){
+
+		snprintf(path, sizeof(path), FIFO_IN, id);
+		if(mkfifo(path, 0666) == -1){
+			perror("mkfifo in");
+			clean_fifos();//SI OCURRE UN FALLO, SE LIMPIAN LAS PIPES
+			return -1;
+		}
+
+		snprintf(path, sizeof(path), FIFO_OUT, id);
+		if(mkfifo(path, 0666) == -1){
+				perror("mkfifo out");
+				clean_fifos();//SI OCURRE UN FALLO SE LIMPIAN LAS PIPES
+				return -1;
+		}
+	}
+
+	return 0;
+}
+
+
 int main (int argc, char *argv[]){
 	round_time = input_verification(argc, argv);
 	if(round_time < 0) {return EXIT_FAILURE;}
@@ -109,11 +155,17 @@ int main (int argc, char *argv[]){
 		return EXIT_FAILURE;
 	}
 
-	printf("[SERVER] Pulsa CTRL + C para salir...\n");
+	if(create_fifos() == -1){
+		return EXIT_FAILURE;
+	}
+
+	printf("[SERVER] Tuberias creadas\n[SERVER] Pulsa CTRL + C para salir...\n");
 	while(!stop_server){
 		pause();
 	}
 
-	printf("\n[SERVER] Saliendo del torneo...\n");
+	printf("\n[SERVER] Saliendo del torneo...\n[SERVER] Limpiando tuberias...\n");
+	clean_fifos();
+
 	return EXIT_SUCCESS;
 }
