@@ -144,6 +144,69 @@ static int create_fifos(void){
 	return 0;
 }
 
+static int test_client(void){
+	char path_in[FIFO_PATH_MAX];
+	char path_out[FIFO_PATH_MAX];
+	char buf[MSG_MAX];
+	char join_msg[MSG_MAX];
+	char reply[MSG_MAX];
+
+	int id = 1;
+	snprintf(path_in, sizeof(path_in), FIFO_IN, id);
+	snprintf(path_out, sizeof(path_out), FIFO_OUT, id);
+
+	printf("[SERVER] Esperando al combatiente %d...\n", id);
+
+	int fd_in = open(path_in, O_RDONLY);
+	if (fd_in == -1){
+		if(errno == EINTR && stop_server){
+			return 0;// NO HUBO ERROR SINO QEU FUE UN CTRL+C
+		}
+		perror("open in");
+		return -1;
+	}
+
+	int fd_out = open(path_out, O_WRONLY);
+	if(fd_out == -1){
+		if(errno == EINTR && stop_server){
+			close(fd_in);
+			return 0;
+		}
+		perror("open out");//Antes de hacer el close para que no se cambie el valor de errno
+		close(fd_in);
+		return -1;
+
+	}
+
+	ssize_t n = read(fd_in, buf, sizeof(buf) - 1);
+
+	if(n > 0){
+		buf[n] = '\0';
+		printf("[SERVER] Recibido de ID %d: %s", id, buf);
+		snprintf(join_msg, sizeof(join_msg), "%s%c", JOIN, DELIM);
+
+		if(strcmp(buf, join_msg) == 0){
+			snprintf(reply, sizeof(reply), "%s%c", OK, DELIM);
+
+		}else{
+			snprintf(reply, sizeof(reply), "%s%c", ERROR, DELIM);
+		}
+
+		if(write(fd_out, reply, strlen(reply)) == -1){
+			perror("write in");
+		}
+
+	}else if(n == 0){
+			printf("[SERVER] ID %d cerro el canal sin enviar datos\n", id);
+	}else if(!(errno == EINTR && stop_server)){
+		perror("read in");
+	}
+
+	close(fd_out);
+	close(fd_in);
+
+	return 0;
+}
 
 int main (int argc, char *argv[]){
 	round_time = input_verification(argc, argv);
@@ -159,7 +222,15 @@ int main (int argc, char *argv[]){
 		return EXIT_FAILURE;
 	}
 
-	printf("[SERVER] Tuberias creadas\n[SERVER] Pulsa CTRL + C para salir...\n");
+	if(test_client() == -1){
+		clean_fifos();
+		return EXIT_FAILURE;
+	}
+
+	if(!stop_server){
+		printf("[SERVER] Handshake listo. Pulsa CTRL + C para salir...\n");
+	}
+
 	while(!stop_server){
 		pause();
 	}
